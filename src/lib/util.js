@@ -56,7 +56,8 @@ export const TRIAL_DAYS = 7;
 export const PLAN_LIST = [
   { id: "daily", name: "Daily pass", price: 100, days: 1, note: "1 day of full access" },
   { id: "weekly", name: "Weekly pass", price: 560, days: 7, note: "7 days · 20% off, was ₦700", save: "SAVE ₦140" },
-  { id: "monthly", name: "Monthly pass", price: 2100, days: 30, note: "30 days · 30% off, was ₦3,000", save: "SAVE ₦900 · BEST VALUE" },
+  { id: "monthly", name: "Monthly pass", price: 2100, days: 30, note: "30 days · 30% off, was ₦3,000", save: "SAVE ₦900" },
+  { id: "yearly", name: "Yearly pass", price: 21900, days: 365, note: "365 days · 40% off, was ₦36,500", save: "SAVE ₦14,600 · BEST VALUE" },
 ];
 
 /** What a pass costs after spending referral free days (1 day = ₦100). Mirrors applyCredit() on the server. */
@@ -68,3 +69,6 @@ export function quote(price, credit = 0) {
 
 export const SUPPORT = { phone: "08122330375", email: "kobodesk@gmail.com" };
 export const REFEREE_BONUS_DAYS = 7; // keep in sync with REFEREE_BONUS_DAYS on the server
+
+/** True while the shop has trial or paid time left. Checked against the clock (not just the last server reply) so an expired pass locks the app even offline. */
+export const isActive = (u) => !!u && u.active !== false && Math.max(u.trialEnds || 0, u.paidUntil || 0) > Date.now();
