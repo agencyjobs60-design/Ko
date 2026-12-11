@@ -165,7 +165,8 @@ export default function Landing() {
         <div className="price persp">
           <Reveal><Tilt className="pcard"><h3>Daily</h3><div className="big">₦100</div><p>Pay as you go</p><span className="pl">1 day full access</span></Tilt></Reveal>
           <Reveal delay={100}><Tilt className="pcard"><span className="tag">SAVE ₦140</span><h3>Weekly</h3><div className="big">₦560</div><p>Just ₦80/day · 20% off</p><span className="pl">7 days · was ₦700</span></Tilt></Reveal>
-          <Reveal delay={200}><Tilt className="pcard hot"><span className="tag">BEST VALUE · SAVE ₦900</span><h3>Monthly</h3><div className="big">₦2,100</div><p>Just ₦70/day · 30% off</p><span className="pl">30 days · was ₦3,000</span></Tilt></Reveal>
+          <Reveal delay={200}><Tilt className="pcard"><span className="tag">SAVE ₦900</span><h3>Monthly</h3><div className="big">₦2,100</div><p>Just ₦70/day · 30% off</p><span className="pl">30 days · was ₦3,000</span></Tilt></Reveal>
+          <Reveal delay={300}><Tilt className="pcard hot"><span className="tag">BEST VALUE · SAVE ₦14,600</span><h3>Yearly</h3><div className="big">₦21,900</div><p>Just ₦60/day · 40% off</p><span className="pl">365 days · was ₦36,500</span></Tilt></Reveal>
         </div>
         <div className="cta"><button className="btn big3d" onClick={start}>Start free, no card needed</button></div>
       </div></section>

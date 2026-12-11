@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useApp } from "../store.jsx";
 import Landing from "./Landing.jsx";
 import Dashboard from "./Dashboard.jsx";
-import ModalHost from "./Modals.jsx";
+import ModalHost, { Paywall } from "./Modals.jsx";
+import { isActive } from "../lib/util.js";
 
 const standalone = () => matchMedia("(display-mode:standalone)").matches || navigator.standalone;
 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -29,10 +30,14 @@ function InstallBar() {
 
 export default function App() {
   const { S, logged } = useApp();
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(t); }, []); // re-check expiry while the app stays open
+  const locked = logged && S.user && !isActive(S.user);
   return (
     <>
       {logged ? <Dashboard /> : <Landing />}
       <ModalHost />
+      {locked && <Paywall />}
       <InstallBar />
       <div id="toast" className={S.toastOn ? "on" : ""} role="status">{S.toast}</div>
     </>

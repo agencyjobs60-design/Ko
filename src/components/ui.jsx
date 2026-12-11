@@ -75,17 +75,17 @@ export function Coin3D({ size = 120, speed = 7, delay = 0, className = "", style
 }
 
 /** Modal with a 3D entrance. Bottom sheet on phones. Escape / backdrop click closes. */
-export function Modal({ onClose, children, wide, label }) {
+export function Modal({ onClose, children, wide, label, locked }) {
   useEffect(() => {
-    const k = (e) => e.key === "Escape" && onClose();
+    const k = (e) => !locked && e.key === "Escape" && onClose();
     addEventListener("keydown", k);
     const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
     return () => { removeEventListener("keydown", k); document.body.style.overflow = prev; };
-  }, [onClose]);
+  }, [onClose, locked]);
   return createPortal(
-    <div className="ov" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={"ov" + (locked ? " lock" : "")} onMouseDown={(e) => !locked && e.target === e.currentTarget && onClose()}>
       <div className={"mod" + (wide ? " big" : "")} role="dialog" aria-modal="true" aria-label={label}>
-        <button type="button" className="x" aria-label="Close" onClick={onClose}>×</button>
+        {!locked && <button type="button" className="x" aria-label="Close" onClick={onClose}>×</button>}
         {children}
       </div>
     </div>,

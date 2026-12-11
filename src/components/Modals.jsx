@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Modal, Li } from "./ui.jsx";
-import { ngn, stockLeft, daysLeft, dstr, today, waNumber, PLAN_LIST, TRIAL_DAYS, REFEREE_BONUS_DAYS, quote } from "../lib/util.js";
+import { ngn, stockLeft, daysLeft, dstr, today, waNumber, PLAN_LIST, TRIAL_DAYS, REFEREE_BONUS_DAYS, quote, SUPPORT } from "../lib/util.js";
 import { buildReport } from "../lib/reports.js";
 import { docPdf, jpgPdf, savePdf, downloadBlob, shareFile } from "../lib/pdf.js";
 import { invoiceCanvas, invoiceNo } from "../lib/invoice.js";
@@ -70,10 +70,12 @@ function Otp({ onClose }) {
 }
 
 /* ---------- billing ---------- */
-function Bill({ onClose }) {
+/** Credit banner, promo code box and the plan buttons. Used by the Upgrade screen and by the paywall. */
+function PlanPicker() {
   const { S, A } = useApp();
   const [code, setCode] = useState(""), [msg, setMsg] = useState({ t: "", ok: false }), [busy, setBusy] = useState("");
   const credit = S.user.refCredit || 0;
+  const onTrial = (S.user.trialEnds || 0) > Date.now() && (S.user.paidUntil || 0) <= Date.now();
   const apply = async () => {
     if (!code.trim()) return;
     try {
@@ -91,9 +93,7 @@ function Bill({ onClose }) {
     } catch (e) { A.toast(e.message); setBusy(""); }
   };
   return (
-    <Modal onClose={onClose}>
-      <Title>Upgrade your KoboDesk pass</Title>
-      <p className="muted">{S.user.active ? "Your access is active. Renew any time; time is added to your current balance." : "Your free trial has ended. Choose a pass to keep recording."}</p>
+    <>
       {credit > 0 && <div className="refbox">🎁 You have <b>{credit} referral free day{credit === 1 ? "" : "s"}</b> saved. Each is worth {ngn(100)} and is deducted automatically from the pass you buy.</div>}
       <div className="two promo"><input placeholder="Promo code (optional)" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn sm alt" onClick={apply}>Apply</button></div>
       <div className="err" style={{ color: msg.ok ? "var(--g7)" : "#e11d48" }}>{msg.t}</div>
@@ -110,8 +110,45 @@ function Bill({ onClose }) {
           );
         })}
       </div>
+      {onTrial && <p className="trialnote">Subscribing starts your paid pass today and replaces the {daysLeft(S.user)} day{daysLeft(S.user) === 1 ? "" : "s"} left on your free trial.</p>}
       <p className="muted small">Refer a shop owner: when they subscribe you earn 1 free day ({ngn(100)} off your next pass).</p>
+    </>
+  );
+}
+
+function Bill({ onClose }) {
+  const { S } = useApp();
+  return (
+    <Modal onClose={onClose}>
+      <Title>Upgrade your KoboDesk pass</Title>
+      <p className="muted">{S.user.active ? "Your access is active. Renew any time; time is added to the end of your current pass." : "Choose a pass to keep recording."}</p>
+      <PlanPicker />
       <Close onClose={onClose} />
+    </Modal>
+  );
+}
+
+const noop = () => {};
+/** Shown over the whole app when the trial or subscription has run out. Cannot be closed: the only ways out are subscribing or logging out. */
+export function Paywall() {
+  const { S, A } = useApp();
+  const u = S.user, staff = u.role === "staff", subbed = (u.paidUntil || 0) > 0;
+  return (
+    <Modal onClose={noop} locked label="Subscription required">
+      <Title>{subbed ? "Your subscription has expired" : `Your ${TRIAL_DAYS}-day free trial has ended`}</Title>
+      {staff ? (
+        <p className="muted">This shop's pass has expired, so saving is switched off. Ask the shop owner to renew it, then log in again.</p>
+      ) : (
+        <>
+          <p className="muted">You can still log in, but saving sales, expenses, credit and stock is switched off until you subscribe. Your records are safe and will be waiting for you.</p>
+          <PlanPicker />
+        </>
+      )}
+      <div className="lockhelp">
+        <a className="btn ghost" href={"tel:" + SUPPORT.phone}>📞 Call support</a>
+        <a className="btn ghost" href={"mailto:" + SUPPORT.email}>✉️ Email support</a>
+      </div>
+      <button className="btn ghost full mtop" onClick={() => A.logout()}>Log out</button>
     </Modal>
   );
 }
