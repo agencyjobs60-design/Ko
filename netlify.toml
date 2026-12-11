@@ -4,6 +4,8 @@
   functions = "netlify/functions"
   [build.environment]
     NODE_VERSION = "20"
+    # Third-party packages in node_modules are never deployed; don't let the secrets scan trip over them.
+    SECRETS_SCAN_OMIT_PATHS = "node_modules/**"
 
 [functions]
   node_bundler = "esbuild"
