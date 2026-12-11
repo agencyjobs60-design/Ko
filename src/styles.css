@@ -213,3 +213,9 @@ h4{margin:24px 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07
 .support .btn{text-align:center;text-decoration:none}
 .invprev{display:block;width:100%;height:auto;margin-top:14px;border-radius:10px;border:1px solid var(--bd);box-shadow:0 12px 30px -16px #0f172a66}
 .muted.small{font-size:12px}
+
+/* ===== v2.2: paywall + 4 plans ===== */
+.ov.lock{z-index:9999;background:#020f0bee}
+.price{max-width:1100px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.lockhelp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.lockhelp .btn{text-align:center;text-decoration:none}
+.trialnote{font-size:12px;color:var(--mut);margin:8px 0 0}

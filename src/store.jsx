@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef } from "react";
-import { ls, uid, today, allEntries, totals, ngn, parseAmount } from "./lib/util.js";
+import { ls, uid, today, allEntries, totals, ngn, parseAmount, isActive } from "./lib/util.js";
 import { bgMirror, registerBg, parseCsv } from "./lib/pwa.js";
 
 const Ctx = createContext(null);
@@ -90,6 +90,7 @@ function makeActions(S, force) {
   };
 
   A.openBill = () => {
+    if (S.user && !isActive(S.user)) return; // the paywall is already showing
     if ((S.user || {}).role === "staff") return toast("Ask the shop owner to renew the pass");
     A.openModal("bill");
   };
@@ -120,11 +121,12 @@ function makeActions(S, force) {
   };
 
   A.add = (e) => {
+    if (!isActive(S.user)) return toast("Subscribe to a plan to keep saving.");
     S.queue.push({ id: uid(), date: today(), ts: Date.now(), paid: false, method: "cash", party: "", phone: "", note: "", ...e });
     persist(); force(); A.sync();
   };
   A.entry = (id) => allEntries(S).find((x) => x.id === id);
-  A.push = (e) => { S.queue.push(e); persist(); force(); A.sync(); };
+  A.push = (e) => { if (!isActive(S.user)) return toast("Subscribe to a plan to keep saving."); S.queue.push(e); persist(); force(); A.sync(); };
 
   A.markPaid = (id) => { const e = A.entry(id); if (e) { A.push({ ...e, paid: true, ts: Date.now() }); toast("Marked as paid 🎉"); } };
   A.remove = async (id) => {
