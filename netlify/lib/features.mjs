@@ -1,14 +1,18 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
-import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
+import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, startPass, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
 
 const U = () => store("users");
 const userToken = (u) => jwt.sign({ sub: u.phone }, env("JWT_SECRET"), { expiresIn: "30d" });
 const CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const refGen = () => "KD" + Array.from(crypto.randomBytes(6), (x) => CH[x % 32]).join("");
 const ownerOnly = (c) => { if (!c.isOwner) throw new HttpError(403, "Only the shop owner can do this."); };
-const needAccess = (c) => { if (activeUntil(c.owner) <= Date.now()) throw new HttpError(402, c.isOwner ? "Your trial has ended. Activate a pass to continue." : "The shop's pass has expired. Ask the owner to renew."); };
+const needAccess = (c) => {
+  if (activeUntil(c.owner) > Date.now()) return;
+  const subbed = (c.owner.paidUntil || 0) > 0;
+  throw new HttpError(402, c.isOwner ? (subbed ? "Your subscription has expired. Choose a plan to continue." : "Your free trial has ended. Choose a plan to continue.") : "The shop's pass has expired. Ask the owner to renew.");
+};
 async function ensureRef(o) {
   if (!o.refCode) { o.refCode = refGen(); await store("refs").setJSON(o.refCode, { phone: o.phone }); await U().setJSON(o.phone, o); }
   return o.refCode;
@@ -95,6 +99,7 @@ export async function me(c) {
   return json({ user: pub(c.u, c.owner), ref: { count: c.owner.refCount || 0 } });
 }
 export async function settings(c, b) {
+  needAccess(c);
   if (typeof b.name === "string") c.u.name = str(b.name, 40);
   if (c.isOwner && typeof b.remind === "boolean") c.owner.remind = b.remind;
   if (c.isOwner && typeof b.address === "string") c.owner.address = str(b.address, 120);
@@ -105,7 +110,7 @@ export async function settings(c, b) {
   return json({ user: pub(c.u, c.owner) });
 }
 export async function reminderTest(c) {
-  ownerOnly(c);
+  ownerOnly(c); needAccess(c);
   let ok = false, err = null;
   try { await sendWhatsApp(c.owner.phone, c.owner.shop); ok = true; } catch (e) { err = e; }
   if (await sendPush(c.owner.phone, { title: c.owner.shop + ": test reminder", body: "Push notifications are working.", url: "/?action=close", tag: "kd-test" })) ok = true;
@@ -177,7 +182,7 @@ const cleanItem = (i) => {
   if (!i || !/^[\w-]{8,40}$/.test(i.id || "") || !str(i.name, 40)) throw new HttpError(400, "Invalid item");
   return { id: i.id, name: str(i.name, 40), qty: num(i.qty, -1e6, 1e7), cost: num(i.cost || 0, 0, 1e9), price: num(i.price, 0, 1e9), low: num(i.low ?? 5, 0, 1e6) };
 };
-export async function getStock(c) { return json({ items: (await store("stock").get(c.shop, { type: "json" })) || [] }); }
+export async function getStock(c) { needAccess(c); return json({ items: (await store("stock").get(c.shop, { type: "json" })) || [] }); }
 export async function saveStock(c, b) {
   ownerOnly(c); needAccess(c);
   if (!Array.isArray(b.items) || !b.items.length || b.items.length > 50) throw new HttpError(400, "Send 1-50 items");
@@ -196,14 +201,14 @@ export async function restock(c, b) {
   return json({ ok: true });
 }
 export async function removeStock(c, b) {
-  ownerOnly(c);
+  ownerOnly(c); needAccess(c);
   const ss = store("stock");
   await ss.setJSON(c.shop, ((await ss.get(c.shop, { type: "json" })) || []).filter((i) => i.id !== b.id));
   return json({ ok: true });
 }
 
 export async function staffList(c) {
-  ownerOnly(c);
+  ownerOnly(c); needAccess(c);
   const raw = (await store("staff").get(c.shop, { type: "json" })) || [], out = [];
   for (const x of raw) {
     if (typeof x === "string") { const u = await U().get(x, { type: "json" }); if (u) out.push({ id: x, name: u.name, position: "Staff", salary: 0, phone: x }); }
@@ -223,7 +228,7 @@ export async function staffAdd(c, b) {
   return json({ ok: true });
 }
 export async function staffRemove(c, b) {
-  ownerOnly(c);
+  ownerOnly(c); needAccess(c);
   const ss = store("staff"), list = (await ss.get(c.shop, { type: "json" })) || [], id = String(b.id || b.phone || "");
   if (!list.some((x) => (x.id || x) === id)) throw new HttpError(404, "Staff not found");
   if (/^234\d{10}$/.test(id)) await U().delete(id);
@@ -272,7 +277,7 @@ export async function billingInit(c, b, req) {
 
   if (kobo === 0) { // the free days cover the whole pass: no card payment needed
     c.owner.refCredit = (c.owner.refCredit || 0) - credit.use;
-    addDays(c.owner, p.days);
+    startPass(c.owner, p.days);
     await U().setJSON(c.owner.phone, c.owner);
     await store("payments").setJSON("kdc_" + crypto.randomUUID().replace(/-/g, ""), { uid: c.owner.phone, plan: b.plan, kobo: 0, credit: credit.use, code, at: Date.now() });
     if (pr) await markPromo(pr, c.owner);
@@ -303,7 +308,7 @@ async function applyPayment(ref) {
   const pays = store("payments");
   if (await pays.get(ref, { type: "json" })) return owner;
   await pays.setJSON(ref, { uid: pend.uid, plan: pend.plan, kobo: pend.kobo, code: pend.code, credit: pend.credit || 0, at: Date.now() });
-  addDays(owner, PLANS[pend.plan].days);
+  startPass(owner, PLANS[pend.plan].days);
   if (pend.credit) owner.refCredit = Math.max(0, (owner.refCredit || 0) - pend.credit); // referral free days spent on this pass
   if (owner.referredBy && !owner.refPaid) {
     owner.refPaid = true;

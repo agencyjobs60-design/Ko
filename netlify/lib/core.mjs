@@ -11,6 +11,7 @@ export const PLANS = {
   daily: { kobo: DAILY_KOBO, days: 1 },
   weekly: { kobo: 56000, days: 7 }, // ₦560 (was ₦700 at the daily rate)
   monthly: { kobo: 210000, days: 30 }, // ₦2,100 (was ₦3,000 at the daily rate)
+  yearly: { kobo: 2190000, days: 365 }, // ₦21,900 (was ₦36,500 at the daily rate)
 };
 export const TRIAL_DAYS = 7;
 export const REFEREE_BONUS_DAYS = 7; // extra trial days for someone who signs up with a referral code (set 0 to switch off)
@@ -61,6 +62,11 @@ export const normPhone = (p) => {
 };
 export const wat = (t = Date.now()) => new Date(t + 36e5).toISOString().slice(0, 10);
 export const activeUntil = (o) => Math.max(o.trialEnds || 0, o.paidUntil || 0);
+/** Start or renew a paid pass. Any unused free-trial time is dropped: the pass counts from now (or from the end of the current pass when renewing early). */
+export const startPass = (u, n) => {
+  u.trialEnds = Math.min(u.trialEnds || 0, Date.now());
+  u.paidUntil = Math.max(Date.now(), u.paidUntil || 0) + n * DAY;
+};
 export const addDays = (u, n) => { u.paidUntil = Math.max(Date.now(), u.paidUntil || 0, u.trialEnds || 0) + n * DAY; };
 export const ipOf = (req) => (req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "x").split(",")[0].trim();
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
