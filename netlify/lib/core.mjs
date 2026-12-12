@@ -67,6 +67,11 @@ export const startPass = (u, n) => {
   u.trialEnds = Math.min(u.trialEnds || 0, Date.now());
   u.paidUntil = Math.max(Date.now(), u.paidUntil || 0) + n * DAY;
 };
+/** A paid pass replaces the free trial: if a pass is running, any leftover trial time is removed (also cleans up accounts that subscribed before this rule). Returns true when it changed the record. */
+export const dropTrial = (o) => {
+  if ((o.paidUntil || 0) > Date.now() && (o.trialEnds || 0) > Date.now()) { o.trialEnds = Date.now(); return true; }
+  return false;
+};
 export const addDays = (u, n) => { u.paidUntil = Math.max(Date.now(), u.paidUntil || 0, u.trialEnds || 0) + n * DAY; };
 export const ipOf = (req) => (req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "x").split(",")[0].trim();
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -75,6 +80,7 @@ export const pub = (u, owner = u) => ({
   phone: u.phone, name: u.name || "", shop: owner.shop, address: owner.address || "", shopPhone: owner.shopPhone || "", role: u.role === "staff" ? "staff" : "owner",
   trialEnds: owner.trialEnds, paidUntil: owner.paidUntil || 0, active: activeUntil(owner) > Date.now(),
   refCode: u.role === "staff" ? "" : owner.refCode || "", refCredit: u.role === "staff" ? 0 : owner.refCredit || 0, remind: !!owner.remind,
+  bio: (u.bio || []).length,
 });
 
 export async function authed(req) {
@@ -88,6 +94,7 @@ export async function authed(req) {
   const owner = u.role === "staff" ? await store("users").get(u.owner, { type: "json" }) : u;
   if (!owner) throw new HttpError(401, "Please log in again");
   if (u.suspended || owner.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
+  if (dropTrial(owner)) await store("users").setJSON(owner.phone, owner);
   return { u, owner, shop: owner.phone, isOwner: u.role !== "staff" };
 }
 

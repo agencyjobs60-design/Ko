@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Modal, Li } from "./ui.jsx";
-import { ngn, stockLeft, daysLeft, dstr, today, waNumber, PLAN_LIST, TRIAL_DAYS, REFEREE_BONUS_DAYS, quote, SUPPORT } from "../lib/util.js";
+import { ngn, isActive, stockLeft, daysLeft, dstr, today, waNumber, PLAN_LIST, TRIAL_DAYS, REFEREE_BONUS_DAYS, quote, SUPPORT } from "../lib/util.js";
 import { buildReport } from "../lib/reports.js";
 import { docPdf, jpgPdf, savePdf, downloadBlob, shareFile } from "../lib/pdf.js";
 import { invoiceCanvas, invoiceNo } from "../lib/invoice.js";
@@ -15,13 +15,19 @@ const fd = (ev) => Object.fromEntries(new FormData(ev.target));
 function Auth({ onClose }) {
   const { S, A } = useApp();
   const [mode, setMode] = useState(S.authMode), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const reg = mode === "register";
+  const reg = mode === "register", [bioOk, setBioOk] = useState(false);
+  useEffect(() => { if (localStorage.kd_bio) A.bioSupported().then(setBioOk); }, []); // eslint-disable-line
+  const bio = async () => {
+    setBusy(true); setErr("");
+    try { const d = await A.bioLogin(); A.setSession(d); A.toast("Welcome back"); } catch (e) { setErr(e.message); setBioOk(!!localStorage.kd_bio); } finally { setBusy(false); }
+  };
   const submit = async (ev) => {
     ev.preventDefault(); setBusy(true); setErr("");
     try {
       const d = await A.api("/auth/" + mode, { method: "POST", body: fd(ev) });
       if (d.user && d.user.staff) { sessionStorage.setItem("at", d.token); location.href = "/admin.html"; return; }
       A.setSession(d); A.toast(reg ? `Welcome! Your ${TRIAL_DAYS}-day free trial has started` : "Welcome back");
+      if (isActive(d.user)) A.offerBio();
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
@@ -31,6 +37,8 @@ function Auth({ onClose }) {
         <button className={reg ? "on" : ""} onClick={() => setMode("register")}>Create account</button>
         <button className={!reg ? "on" : ""} onClick={() => setMode("login")}>Log in</button>
       </div>
+      {!reg && bioOk && <button type="button" className="btn alt big3d3 full mtop" disabled={busy} onClick={bio}>👆 Log in with fingerprint</button>}
+      {!reg && bioOk && <div className="err">{err}</div>}
       <form className="f mtop" onSubmit={submit}>
         {reg && <input name="shop" placeholder="Shop name" required />}
         <input name="phone" type="tel" placeholder="WhatsApp phone number" required />
@@ -305,6 +313,19 @@ function Stock({ onClose }) {
 }
 
 /* ---------- account ---------- */
+function BioRow() {
+  const { S, A } = useApp();
+  const [sup, setSup] = useState(null), [busy, setBusy] = useState(false), on = A.bioOn();
+  useEffect(() => { A.bioSupported().then(setSup); }, []); // eslint-disable-line
+  if (sup === false) return <p className="muted small">This device does not support fingerprint login.</p>;
+  const toggle = async () => {
+    setBusy(true);
+    try { if (on) { await A.bioOff(); A.toast("Fingerprint login turned off"); } else { await A.bioEnable(); A.toast("Fingerprint login is on 👆"); } } catch (e) { A.toast(e.message); }
+    setBusy(false);
+  };
+  return <Li><div><b>{on ? "On for this device" : "Off"}</b><small>Log in with your fingerprint instead of typing your password</small></div><button className={"btn sm " + (on ? "ghost" : "alt")} disabled={busy || sup === null} onClick={toggle}>{on ? "Turn off" : "Turn on"}</button></Li>;
+}
+
 function Account({ onClose }) {
   const { S, A } = useApp();
   const [me, setMe] = useState(null), [loaded, setLoaded] = useState(false), [push, setPush] = useState(false);
@@ -350,6 +371,8 @@ function Account({ onClose }) {
           <form className="f" onSubmit={addStaff}><input name="name" placeholder="Staff name" required /><input name="position" placeholder="Position (e.g. Cashier)" required /><input name="salary" type="number" min="0" placeholder="Monthly salary (₦)" /><button className="btn alt">Add staff</button></form>
         </>
       ) : <p className="muted">You are signed in as staff.</p>}
+      <h4>Fingerprint login</h4>
+      <BioRow />
       <button className="btn ghost full mtop" onClick={() => A.logout()}>Log out</button>
     </Modal>
   );

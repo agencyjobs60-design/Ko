@@ -219,3 +219,30 @@ h4{margin:24px 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07
 .price{max-width:1100px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .lockhelp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.lockhelp .btn{text-align:center;text-decoration:none}
 .trialnote{font-size:12px;color:var(--mut);margin:8px 0 0}
+
+/* ===== website chat assistant ===== */
+.chatfab{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;display:flex;align-items:center;gap:8px;padding:13px 18px;border-radius:99px;background:linear-gradient(180deg,var(--g5),var(--g7));color:#fff;font-weight:800;box-shadow:0 5px 0 var(--g8),0 14px 28px -8px #064e3bb0;transition:.15s}
+.chatfab:hover{transform:translateY(-2px)}.chatfab:active{transform:translateY(3px);box-shadow:0 2px 0 var(--g8)}
+.chatfab .ico{font-size:22px;line-height:1}.chatfab .ping,.kdchat .ping{position:absolute;top:2px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--a);border:2px solid #fff;animation:cping 1.8s infinite}
+@keyframes cping{0%{box-shadow:0 0 0 0 #fbbf2499}100%{box-shadow:0 0 0 12px #fbbf2400}}
+@media(max-width:480px){.chatfab .lbl{display:none}.chatfab{padding:15px}}
+.kdchat{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;width:min(380px,calc(100vw - 24px));height:min(560px,calc(100dvh - 90px));display:flex;flex-direction:column;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 24px 60px -12px #021a1566,0 0 0 1px #0f172a10;animation:pop .3s ease}
+.kdchat.min{height:auto;width:min(300px,calc(100vw - 24px))}
+.kdchat header{position:relative;display:flex;align-items:center;gap:10px;padding:12px 12px 12px 14px;background:linear-gradient(135deg,var(--g8),var(--g7));color:#fff;flex:none}
+.kdchat .av{width:38px;height:38px;border-radius:50%;background:#ffffff26;display:grid;place-items:center;font-size:20px;flex:none}
+.kdchat .ttl{flex:1;min-width:0;line-height:1.25}.kdchat .ttl b{display:block;font-size:15px}.kdchat .ttl small{font-size:12px;opacity:.85}
+.kdchat .hb{width:34px;height:34px;border-radius:10px;background:#ffffff22;color:#fff;font-size:22px;line-height:1;display:grid;place-items:center}.kdchat .hb:hover{background:#ffffff40}
+.kdchat .ping.hd{top:10px;right:92px}
+.kdchat .msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--bg);overscroll-behavior:contain}
+.kdchat .msg{max-width:86%;padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;animation:fade .2s}
+.kdchat .msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--bd);border-bottom-left-radius:5px}
+.kdchat .msg.me{align-self:flex-end;background:var(--g7);color:#fff;border-bottom-right-radius:5px}
+.kdchat .typing{display:flex;gap:4px;padding:13px 14px}.kdchat .typing i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:cdot 1s infinite}.kdchat .typing i:nth-child(2){animation-delay:.15s}.kdchat .typing i:nth-child(3){animation-delay:.3s}
+@keyframes cdot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+.kdchat .quick{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;background:var(--bg);flex:none;scrollbar-width:none}
+.kdchat .quick button{flex:none;padding:7px 12px;border-radius:99px;background:#fff;border:1px solid var(--g3);color:var(--g8);font-size:13px;font-weight:700}.kdchat .quick button:disabled{opacity:.5}
+.kdchat .cin{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--bd);flex:none}
+.kdchat .cin input{flex:1;min-width:0;padding:11px 14px;border-radius:99px;border:1.5px solid var(--bd);font-size:16px;outline:none}.kdchat .cin input:focus{border-color:var(--g5)}
+.kdchat .send{width:42px;height:42px;border-radius:50%;background:var(--g7);color:#fff;font-size:16px;flex:none}.kdchat .send:disabled{opacity:.4}
+.kdchat .cwa{display:block;text-align:center;padding:9px;font-size:12.5px;font-weight:700;color:var(--g7);text-decoration:none;background:#f8fafc;border-top:1px solid var(--bd);flex:none}
+@media(prefers-reduced-motion:reduce){.kdchat,.chatfab .ping,.kdchat .ping,.kdchat .typing i{animation:none}}

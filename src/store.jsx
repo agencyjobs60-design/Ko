@@ -2,6 +2,9 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef } fro
 import { ls, uid, today, allEntries, totals, ngn, parseAmount, isActive } from "./lib/util.js";
 import { bgMirror, registerBg, parseCsv } from "./lib/pwa.js";
 
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (s) => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
@@ -87,6 +90,59 @@ function makeActions(S, force) {
     S.token = ""; S.user = null; S.entries = []; S.queue = []; S.stock = [];
     persist(); set({ modal: null });
     if (!silent) toast("Logged out");
+  };
+
+  /* ---- Fingerprint / face / screen-lock login (WebAuthn). The private key never leaves the phone. ---- */
+  A.bioSupported = async () => {
+    try { return !!window.PublicKeyCredential && (await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
+  };
+  A.bioOn = () => !!S.user && localStorage.kd_bio === S.user.phone && !!localStorage.kd_bio_id;
+  A.bioEnable = async () => {
+    if (!(await A.bioSupported())) throw new Error("This device does not support fingerprint login.");
+    const o = await A.api("/me/bio/options", { method: "POST", body: {} });
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: {
+        challenge: unb64u(o.challenge), rp: { name: "KoboDesk" }, user: { id: unb64u(o.user.id), name: o.user.name, displayName: o.user.displayName || o.user.name },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        excludeCredentials: o.exclude.map((id) => ({ type: "public-key", id: unb64u(id) })), timeout: 60000, attestation: "none",
+      } });
+    } catch (e) {
+      throw new Error(e.name === "NotAllowedError" ? "Fingerprint setup was cancelled." : e.name === "InvalidStateError" ? "This device is already registered. Turn fingerprint login off and on again." : "Could not set up fingerprint login on this device.");
+    }
+    const r = cred.response;
+    if (!r.getPublicKey || !r.getPublicKeyAlgorithm) throw new Error("This browser cannot set up fingerprint login. Please update it.");
+    const d = await A.api("/me/bio/register", { method: "POST", body: { id: cred.id, alg: r.getPublicKeyAlgorithm(), publicKey: b64u(r.getPublicKey()), clientDataJSON: b64u(r.clientDataJSON) } });
+    localStorage.kd_bio = S.user.phone; localStorage.kd_bio_id = cred.id;
+    S.user = d.user; persist(); force();
+  };
+  A.bioOff = async () => {
+    const id = localStorage.kd_bio_id;
+    if (id) { const d = await A.api("/me/bio/remove", { method: "POST", body: { id } }); S.user = d.user; }
+    localStorage.removeItem("kd_bio"); localStorage.removeItem("kd_bio_id");
+    persist(); force();
+  };
+  /** Returns the same { token, user } as a password login. */
+  A.bioLogin = async () => {
+    const phone = localStorage.kd_bio;
+    let o;
+    try { o = await A.api("/auth/bio/options", { method: "POST", body: { phone } }); }
+    catch (e) { if (e.status === 400) { localStorage.removeItem("kd_bio"); localStorage.removeItem("kd_bio_id"); } throw e; }
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: { challenge: unb64u(o.challenge), allowCredentials: o.allow.map((id) => ({ type: "public-key", id: unb64u(id), transports: ["internal"] })), userVerification: "required", timeout: 60000 } });
+    } catch (e) { throw new Error(e.name === "NotAllowedError" ? "Fingerprint check was cancelled." : "Fingerprint login is not available. Use your password."); }
+    const r = cred.response;
+    return A.api("/auth/bio/login", { method: "POST", body: { phone, id: cred.id, clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) } });
+  };
+  /** Once per device, right after a login: offer to switch fingerprint login on. */
+  A.offerBio = async () => {
+    if (localStorage.kd_bio || localStorage.kd_bio_ask || !(await A.bioSupported())) return;
+    localStorage.kd_bio_ask = "1";
+    if (await A.ask("Log in with your fingerprint next time?", [], "Yes, turn on")) {
+      try { await A.bioEnable(); toast("Fingerprint login is on 👆"); } catch (e) { toast(e.message); }
+    }
   };
 
   A.openBill = () => {

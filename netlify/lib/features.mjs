@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
-import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, startPass, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
+import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, startPass, dropTrial, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
 
 const U = () => store("users");
 const userToken = (u) => jwt.sign({ sub: u.phone }, env("JWT_SECRET"), { expiresIn: "30d" });
@@ -61,7 +61,76 @@ export async function login(b, req, staffOnly) {
   if (!owner) throw new HttpError(401, "Wrong phone number or password");
   if (u.suspended || owner.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
   if (u.fails || u.lockUntil) { u.fails = 0; u.lockUntil = 0; await s.setJSON(phone, u); }
+  if (dropTrial(owner)) await s.setJSON(owner.phone, owner);
   await track("login", phone, {}, { evt: false });
+  return json({ token: userToken(u), user: pub(u, owner) });
+}
+
+/* ---- Fingerprint / face / screen-lock login (WebAuthn, platform authenticator).
+   The device keeps the private key behind the biometric check; we store only the public key (SPKI) and verify signatures with node:crypto. ---- */
+const b64u = (b) => Buffer.from(b).toString("base64url");
+const sha256 = (b) => crypto.createHash("sha256").update(b).digest();
+const bioOrigins = (req) => [new URL(req.url).origin, env("SITE_URL").replace(/\/$/, "")].filter(Boolean);
+async function bioChallenge(kind, phone) {
+  const ch = b64u(crypto.randomBytes(32));
+  await store("bio").setJSON(sha256(ch).toString("hex"), { kind, phone, exp: Date.now() + 5 * 60e3 });
+  return ch;
+}
+/** Parses clientDataJSON, checks type, origin and the one-time challenge, and returns { cd, raw, rpHash }. */
+async function bioClient(a, kind, phone, req) {
+  let raw, cd;
+  try { raw = Buffer.from(String(a.clientDataJSON || ""), "base64url"); cd = JSON.parse(raw.toString("utf8")); } catch { throw new HttpError(400, "Fingerprint check failed. Please try again."); }
+  const bs = store("bio"), key = sha256(String(cd.challenge || "")).toString("hex"), rec = await bs.get(key, { type: "json" });
+  if (rec) await bs.delete(key); // one use only
+  if (!rec || rec.kind !== kind || rec.phone !== phone || rec.exp < Date.now() || cd.type !== (kind === "reg" ? "webauthn.create" : "webauthn.get") || !bioOrigins(req).includes(cd.origin)) throw new HttpError(400, "Fingerprint check expired. Please try again.");
+  return { raw, rpHash: sha256(new URL(cd.origin).hostname) };
+}
+
+export async function bioOptions(c) {
+  const have = c.u.bio || [];
+  return json({ challenge: await bioChallenge("reg", c.u.phone), user: { id: b64u(c.u.phone), name: c.u.phone, displayName: c.owner.shop }, exclude: have.map((x) => x.id) });
+}
+export async function bioRegister(c, b, req) {
+  await bioClient(b, "reg", c.u.phone, req);
+  const id = str(b.id, 512), alg = Number(b.alg);
+  if (!/^[\w-]{16,512}$/.test(id) || ![-7, -257].includes(alg)) throw new HttpError(400, "This device could not be registered for fingerprint login.");
+  try { crypto.createPublicKey({ key: Buffer.from(String(b.publicKey || ""), "base64url"), format: "der", type: "spki" }); } catch { throw new HttpError(400, "This device could not be registered for fingerprint login."); }
+  const list = (c.u.bio || []).filter((x) => x.id !== id);
+  list.push({ id, pk: String(b.publicKey), alg, at: Date.now() });
+  c.u.bio = list.slice(-3);
+  await U().setJSON(c.u.phone, c.u);
+  await track("bio_enabled", c.u.phone, {}, { evt: false });
+  return json({ ok: true, user: pub(c.u, c.owner) });
+}
+export async function bioRemove(c, b) {
+  c.u.bio = (c.u.bio || []).filter((x) => x.id !== String(b.id || ""));
+  await U().setJSON(c.u.phone, c.u);
+  return json({ ok: true, user: pub(c.u, c.owner) });
+}
+export async function bioLoginOptions(b, req) {
+  await rateLimit("bioo:" + ipOf(req), 30, 36e5);
+  const phone = phoneOf(b.phone), u = await U().get(phone, { type: "json" });
+  if (!u || !(u.bio || []).length) throw new HttpError(400, "Fingerprint login is not set up for this number. Log in with your password, then turn it on in My account.");
+  return json({ challenge: await bioChallenge("auth", phone), allow: u.bio.map((x) => x.id) });
+}
+export async function bioLogin(b, req) {
+  await rateLimit("biol:" + ipOf(req), 20, 36e5);
+  const phone = phoneOf(b.phone), s = U(), u = await s.get(phone, { type: "json" }), bad = () => new HttpError(401, "Fingerprint login failed. Use your password instead.");
+  if (!u) throw bad();
+  const cred = (u.bio || []).find((x) => x.id === b.id);
+  if (!cred) throw bad();
+  const { raw, rpHash } = await bioClient(b, "auth", phone, req);
+  const ad = Buffer.from(String(b.authenticatorData || ""), "base64url"), sig = Buffer.from(String(b.signature || ""), "base64url");
+  // flags: bit0 = user present, bit2 = user verified (the fingerprint / face / PIN check really happened)
+  if (ad.length < 37 || !ad.subarray(0, 32).equals(rpHash) || !(ad[32] & 1) || !(ad[32] & 4)) throw bad();
+  let ok = false;
+  try { ok = crypto.verify("sha256", Buffer.concat([ad, sha256(raw)]), crypto.createPublicKey({ key: Buffer.from(cred.pk, "base64url"), format: "der", type: "spki" }), sig); } catch {}
+  if (!ok) throw bad();
+  const owner = u.role === "staff" ? await s.get(u.owner, { type: "json" }) : u;
+  if (!owner) throw bad();
+  if (u.suspended || owner.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
+  if (dropTrial(owner)) await s.setJSON(owner.phone, owner);
+  await track("login", phone, { via: "bio" }, { evt: false });
   return json({ token: userToken(u), user: pub(u, owner) });
 }
 

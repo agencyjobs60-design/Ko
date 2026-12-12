@@ -1,6 +1,7 @@
 import { HttpError, json, body, env, store, authed } from "../lib/core.mjs";
 import * as F from "../lib/features.mjs";
 import { adminRoute } from "../lib/admin.mjs";
+import { whatsappWebhook, webChat, agentReady } from "../lib/agent.mjs";
 
 export default async (req) => {
   try {
@@ -8,20 +9,27 @@ export default async (req) => {
     if (m === "GET" && path === "/health") {
       let blobs = "ok";
       try { await store("users").list(); } catch (e) { blobs = e.name + ": " + e.message; }
-      return json({ jwt: !!env("JWT_SECRET"), paystack: !!env("PAYSTACK_SECRET_KEY"), sms: !!env("TERMII_API_KEY"), whatsapp: !!(env("WHATSAPP_TOKEN") && env("WHATSAPP_PHONE_ID")), blobs });
+      return json({ jwt: !!env("JWT_SECRET"), paystack: !!env("PAYSTACK_SECRET_KEY"), sms: !!env("TERMII_API_KEY"), whatsapp: !!(env("WHATSAPP_TOKEN") && env("WHATSAPP_PHONE_ID")), whatsappAgent: agentReady(), blobs });
     }
+    if (path === "/whatsapp/webhook" && (m === "GET" || m === "POST")) return await whatsappWebhook(req); // needs the raw body, so it runs before JSON parsing
     if (!env("JWT_SECRET")) throw new HttpError(500, "Server setup incomplete: JWT_SECRET is missing in Netlify environment variables.");
     if (m === "POST" && path === "/billing/webhook") return await F.webhook(req);
     const b = m === "POST" ? await body(req) : {};
+    if (m === "POST" && path === "/agent/chat") return await webChat(b, req);
     if (m === "POST" && path === "/auth/register") return await F.register(b, req);
     if (m === "POST" && path === "/auth/login") return await F.login(b, req, false);
     if (m === "POST" && path === "/admin/login") return await F.login(b, req, true);
+    if (m === "POST" && path === "/auth/bio/options") return await F.bioLoginOptions(b, req);
+    if (m === "POST" && path === "/auth/bio/login") return await F.bioLogin(b, req);
     if (m === "POST" && path === "/auth/otp/request") return await F.otpRequest(b, req);
     if (m === "POST" && path === "/auth/otp/reset") return await F.otpReset(b);
     if (path.startsWith("/admin/")) return await adminRoute(req, path.slice(6), m, url, b);
     const c = await authed(req);
     if (m === "GET" && path === "/me") return await F.me(c);
     if (m === "POST" && path === "/me/settings") return await F.settings(c, b);
+    if (m === "POST" && path === "/me/bio/options") return await F.bioOptions(c);
+    if (m === "POST" && path === "/me/bio/register") return await F.bioRegister(c, b, req);
+    if (m === "POST" && path === "/me/bio/remove") return await F.bioRemove(c, b);
     if (m === "POST" && path === "/me/reminder-test") return await F.reminderTest(c);
     if (m === "GET" && path === "/push/key") return await F.pushKey();
     if (m === "POST" && path === "/push/subscribe") return await F.pushSubscribe(c, b);

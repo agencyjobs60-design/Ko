@@ -96,3 +96,64 @@ export function Modal({ onClose, children, wide, label, locked }) {
 export const Li = ({ children, onClick, as: T = "div", style }) => (
   <T className="li" onClick={onClick} style={style}>{children}</T>
 );
+
+/* ---------- Website chat assistant: floating button -> chat window with minimize and close ---------- */
+const WA_LINK = "https://wa.me/2348122330375?text=" + encodeURIComponent("Hello KoboDesk, I have a question.");
+const HELLO = { from: "bot", t: "Hi! 👋 I'm the KoboDesk assistant. Ask me about prices, the free trial, features or how to get started." };
+const OFFLINE = "I can't reach the server right now. Please try again, or contact our team on 08122330375 or emevine@gmail.com.";
+const QUICK = ["Prices", "Free trial", "How it works", "Talk to a person"];
+
+export function ChatAgent() {
+  const [st, setSt] = useState("closed"); // closed | open | min
+  const [msgs, setMsgs] = useState([HELLO]), [text, setText] = useState(""), [busy, setBusy] = useState(false), [unread, setUnread] = useState(false);
+  const end = useRef(null), input = useRef(null), cur = useRef(st);
+  cur.current = st;
+  useEffect(() => { if (st === "open") { end.current && end.current.scrollIntoView && end.current.scrollIntoView({ block: "end" }); setUnread(false); } }, [msgs, st, busy]);
+  const send = async (q) => {
+    q = String(q ?? text).trim();
+    if (!q || busy) return;
+    setText(""); setMsgs((m) => [...m, { from: "me", t: q }]); setBusy(true);
+    let r;
+    try {
+      const x = await fetch("/api/agent/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: q }) });
+      const d = await x.json().catch(() => ({}));
+      r = x.ok && d.reply ? d.reply : OFFLINE;
+    } catch { r = OFFLINE; }
+    setMsgs((m) => [...m, { from: "bot", t: r }]); setBusy(false);
+    if (cur.current === "min") setUnread(true);
+  };
+  const close = () => { setSt("closed"); setMsgs([HELLO]); setText(""); setUnread(false); };
+  if (st === "closed")
+    return (
+      <button className="chatfab" aria-label="Chat with the KoboDesk assistant" onClick={() => { setSt("open"); setTimeout(() => input.current && input.current.focus(), 50); }}>
+        <span className="ico">💬</span><span className="lbl">Chat with us</span><i className="ping" aria-hidden="true" />
+      </button>
+    );
+  const min = st === "min";
+  return (
+    <section className={"kdchat" + (min ? " min" : "")} role="dialog" aria-label="KoboDesk assistant">
+      <header onClick={() => min && setSt("open")} style={min ? { cursor: "pointer" } : undefined}>
+        <span className="av">🤖</span>
+        <div className="ttl"><b>KoboDesk Assistant</b><small>{min && unread ? "New reply" : "Online · replies instantly"}</small></div>
+        <button type="button" className="hb" aria-label={min ? "Expand chat" : "Minimize chat"} title={min ? "Expand" : "Minimize"} onClick={(e) => { e.stopPropagation(); setSt(min ? "open" : "min"); }}>{min ? "▢" : "–"}</button>
+        <button type="button" className="hb" aria-label="Close chat" title="Close chat" onClick={(e) => { e.stopPropagation(); close(); }}>×</button>
+        {min && unread && <i className="ping hd" aria-hidden="true" />}
+      </header>
+      {!min && (
+        <>
+          <div className="msgs" role="log" aria-live="polite">
+            {msgs.map((m, i) => <div key={i} className={"msg " + m.from}>{m.t}</div>)}
+            {busy && <div className="msg bot typing" aria-label="Typing"><i /><i /><i /></div>}
+            <div ref={end} />
+          </div>
+          <div className="quick">{QUICK.map((q) => <button key={q} type="button" disabled={busy} onClick={() => send(q)}>{q}</button>)}</div>
+          <form className="cin" onSubmit={(e) => { e.preventDefault(); send(); }}>
+            <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your question…" maxLength={500} aria-label="Your message" />
+            <button className="send" disabled={busy || !text.trim()} aria-label="Send">➤</button>
+          </form>
+          <a className="cwa" href={WA_LINK} target="_blank" rel="noopener">Prefer WhatsApp? Chat with us there →</a>
+        </>
+      )}
+    </section>
+  );
+}
