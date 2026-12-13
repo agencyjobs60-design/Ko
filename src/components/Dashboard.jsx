@@ -1,3 +1,4 @@
+import { useT } from "../lib/i18n.jsx";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { ngn, stockLeft, daysLeft, dstr, SUPPORT } from "../lib/util.js";
@@ -21,6 +22,7 @@ function WeekBars({ list }) {
 
 export default function Dashboard() {
   const { S, A, T, list } = useApp();
+  const t = useT();
   const [type, setType] = useState("sale");
   const [f, setF] = useState(blank);
   const [coins, setCoins] = useState([]);
@@ -80,7 +82,7 @@ export default function Dashboard() {
           </Tilt>
 
           <div className="quick">
-            {[["📊 Insights", "insights"], ["📑 Reports", "report"], ["📦 Stock", "stock"], ["👤 Account", "account"]].map(([l, n]) => (
+            {[["📊 " + t("insights"), "insights"], ["📑 " + t("reports"), "report"], ["📦 " + t("stock"), "stock"], ["👤 " + t("account"), "account"]].map(([l, n]) => (
               <button key={n} className="btn sm ghost lift" onClick={() => A.openModal(n, n === "report" ? { type: "all", per: "today" } : {})}>{l}</button>
             ))}
           </div>

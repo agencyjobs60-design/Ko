@@ -1,3 +1,4 @@
+import { PLAN_LIST } from "../lib/util.js";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Tilt, Reveal, CountUp, Coin3D } from "./ui.jsx";
@@ -6,7 +7,7 @@ import { Tilt, Reveal, CountUp, Coin3D } from "./ui.jsx";
 const ScreenClose = () => (
   <div className="sc">
     <div className="sb"><span>6:42 PM</span><span>OFFLINE OK · 94%</span></div>
-    <div className="hd"><small>Wed, 25 Nov • Balogun Shop 2</small><div><b>Daily Shop Close</b></div>
+    <div className="hd"><small>Wed, 25 Nov • Balogun Business 2</small><div><b>Daily Business Close</b></div>
       <div className="n"><small>Net daily profit</small><b>₦173,500</b><small>Sales ₦185,500 − Expenses ₦12,000</small></div></div>
     <div className="bd">
       <div className="bx"><div className="rw"><span>Cash in drawer</span><b>₦72,000</b></div><div className="rw"><span>Transfer / POS</span><b>₦113,500</b></div></div>
@@ -29,7 +30,7 @@ const ScreenDebt = () => (
 const ScreenWA = () => (
   <div className="sc">
     <div className="sb"><span>6:52 PM</span><span>WhatsApp</span></div>
-    <div className="wa"><p>Good evening Mama Chidi, a gentle reminder of your outstanding balance of ₦18,000 at Balogun Shop 2. Kindly settle at your earliest convenience. Thank you!</p><div className="tick">6:52 PM ✓✓</div></div>
+    <div className="wa"><p>Good evening Mama Chidi, a gentle reminder of your outstanding balance of ₦18,000 at Balogun Business 2. Kindly settle at your earliest convenience. Thank you!</p><div className="tick">6:52 PM ✓✓</div></div>
     <div className="bd"><div className="mini">Send on WhatsApp</div></div>
   </div>
 );
@@ -67,7 +68,7 @@ function HeroStage() {
               <div className="edge-l" /><div className="notch" />
               <div className="screen">
                 <div className="sb"><span>6:42 PM</span><span>● ONLINE</span></div>
-                <div className="hd"><small>Today · Balogun Shop 2</small>
+                <div className="hd"><small>Today · Balogun Business 2</small>
                   <div className="n"><small>Net profit today</small><b><CountUp value={st.net} /></b>
                     <div className="bar"><i style={{ width: Math.min(100, (st.net / 173500) * 100) + "%" }} /></div></div></div>
                 <div className="bd">
@@ -126,9 +127,9 @@ export default function Landing() {
 
       <header className="hero"><div className="w herogrid">
         <div className="copy">
-          <span className="eyebrow">🇳🇬 Built for Nigerian shop owners</span>
+          <span className="eyebrow">🇳🇬 Built for Nigerian business owners</span>
           <h1>Close your daily sales, expenses &amp; debtors in <em>60 seconds</em>. Just <em>₦100/day</em>.</h1>
-          <p className="lead">Stop losing money to forgotten credit sales and messy exercise books. Works offline. No accounting jargon, just your real profit before you lock the shop.</p>
+          <p className="lead">Stop losing money to forgotten credit sales and messy exercise books. Works offline. No accounting jargon, just your real profit before you lock the business.</p>
           <div className="cta left">
             <button className="btn big3d" onClick={start}>Start 7-day free trial →</button>
             <a className="btn glass" href="#how">See how it works</a>
@@ -139,7 +140,7 @@ export default function Landing() {
       </div></header>
 
       <section id="how"><div className="w">
-        <Reveal><h2>Everything a busy shop needs. Nothing it doesn't.</h2><p className="sub">Built for provision stores, boutiques, POS agents and wholesalers.</p></Reveal>
+        <Reveal><h2>Everything a busy business needs. Nothing it doesn't.</h2><p className="sub">Built for provision stores, boutiques, POS agents and wholesalers.</p></Reveal>
         <div className="grid3 persp">
           {FEATURES.map(([ic, t, p], i) => (
             <Reveal key={t} delay={(i % 3) * 90}>
@@ -150,7 +151,7 @@ export default function Landing() {
       </div></section>
 
       <section className="showcase"><div className="w">
-        <Reveal><h2>See KoboDesk in action</h2><p className="sub">This is what your shop screen looks like at closing time.</p></Reveal>
+        <Reveal><h2>See KoboDesk in action</h2><p className="sub">This is what your business screen looks like at closing time.</p></Reveal>
         <div className="mk">
           {[[ScreenClose, "1. Close your day"], [ScreenDebt, "2. Never lose a debt"], [ScreenWA, "3. One-tap reminder"]].map(([Sc, cap], i) => (
             <Reveal key={cap} delay={i * 120} className="phw" style={{ "--r": [16, 0, -16][i] + "deg" }}>
@@ -163,15 +164,12 @@ export default function Landing() {
       <section id="pricing"><div className="w">
         <Reveal><h2>Simple pricing</h2><p className="sub">Recover one forgotten ₦1,000 debt and you've paid for ten days. Start with a 7-day free trial.</p></Reveal>
         <div className="price persp">
-          <Reveal><Tilt className="pcard"><h3>Daily</h3><div className="big">₦100</div><p>Pay as you go</p><span className="pl">1 day full access</span></Tilt></Reveal>
-          <Reveal delay={100}><Tilt className="pcard"><span className="tag">SAVE ₦140</span><h3>Weekly</h3><div className="big">₦560</div><p>Just ₦80/day · 20% off</p><span className="pl">7 days · was ₦700</span></Tilt></Reveal>
-          <Reveal delay={200}><Tilt className="pcard"><span className="tag">SAVE ₦900</span><h3>Monthly</h3><div className="big">₦2,100</div><p>Just ₦70/day · 30% off</p><span className="pl">30 days · was ₦3,000</span></Tilt></Reveal>
-          <Reveal delay={300}><Tilt className="pcard hot"><span className="tag">BEST VALUE · SAVE ₦14,600</span><h3>Yearly</h3><div className="big">₦21,900</div><p>Just ₦60/day · 40% off</p><span className="pl">365 days · was ₦36,500</span></Tilt></Reveal>
+          {PLAN_LIST.map((p, i) => <Reveal key={p.id} delay={(i % 3) * 100}><Tilt className={"pcard" + (p.id === "yearly" ? " hot" : "")}>{p.save && <span className="tag">{p.save}</span>}<h3>{p.name}</h3><div className="big">{"₦" + p.price.toLocaleString("en-NG")}</div><span className="pl">{p.note}</span></Tilt></Reveal>)}
         </div>
         <div className="cta"><button className="btn big3d" onClick={start}>Start free, no card needed</button></div>
       </div></section>
 
-      <footer>© KoboDesk · Made for Nigerian shop owners · kobodesk.ng</footer>
+      <footer>© KoboDesk · Made for Nigerian business owners · kobodesk.ng</footer>
     </div>
   );
 }

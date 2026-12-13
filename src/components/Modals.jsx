@@ -1,3 +1,5 @@
+import { useT, LangSelect } from "../lib/i18n.jsx";
+import { PW_HINT, strongPw } from "../lib/password.js";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../store.jsx";
 import { Modal, Li } from "./ui.jsx";
@@ -15,7 +17,7 @@ const fd = (ev) => Object.fromEntries(new FormData(ev.target));
 function Auth({ onClose }) {
   const { S, A } = useApp();
   const [mode, setMode] = useState(S.authMode), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const reg = mode === "register", [bioOk, setBioOk] = useState(false);
+  const reg = mode === "register", [bioOk, setBioOk] = useState(false), [sent, setSent] = useState(false), t = useT();
   useEffect(() => { if (localStorage.kd_bio) A.bioSupported().then(setBioOk); }, []); // eslint-disable-line
   const bio = async () => {
     setBusy(true); setErr("");
@@ -24,7 +26,9 @@ function Auth({ onClose }) {
   const submit = async (ev) => {
     ev.preventDefault(); setBusy(true); setErr("");
     try {
-      const d = await A.api("/auth/" + mode, { method: "POST", body: fd(ev) });
+      const f = fd(ev);
+      if (reg) { checkPw(f); if (!sent) { await A.api("/auth/register/otp", { method: "POST", body: { phone: f.phone, channel: f.channel } }); setSent(true); A.toast(t("sent")); return; } }
+      const d = await A.api("/auth/" + mode, { method: "POST", body: f });
       if (d.user && d.user.staff) { sessionStorage.setItem("at", d.token); location.href = "/admin.html"; return; }
       A.setSession(d); A.toast(reg ? `Welcome! Your ${TRIAL_DAYS}-day free trial has started` : "Welcome back");
       if (isActive(d.user)) A.offerBio();
@@ -32,25 +36,35 @@ function Auth({ onClose }) {
   };
   return (
     <Modal onClose={onClose} label="Account">
-      <Title>{reg ? "Create your shop account" : "Welcome back"}</Title>
+      <Title>{reg ? t("create") : t("welcome")}</Title>
+      <LangSelect />
       <div className="tabs">
-        <button className={reg ? "on" : ""} onClick={() => setMode("register")}>Create account</button>
-        <button className={!reg ? "on" : ""} onClick={() => setMode("login")}>Log in</button>
+        <button className={reg ? "on" : ""} onClick={() => setMode("register")}>{t("signup")}</button>
+        <button className={!reg ? "on" : ""} onClick={() => setMode("login")}>{t("login")}</button>
       </div>
       {!reg && bioOk && <button type="button" className="btn alt big3d3 full mtop" disabled={busy} onClick={bio}>👆 Log in with fingerprint</button>}
       {!reg && bioOk && <div className="err">{err}</div>}
       <form className="f mtop" onSubmit={submit}>
-        {reg && <input name="shop" placeholder="Shop name" required />}
-        <input name="phone" type="tel" placeholder="WhatsApp phone number" required />
-        <input name="password" type="password" placeholder="Password (min 6 characters)" minLength={6} required autoComplete="current-password" />
+        {reg && <input name="shop" placeholder={t("bizName")} required />}
+        <input name="phone" type="tel" placeholder={t("phone")} required />
+        <PwInput name="password" placeholder={t("password")} autoComplete={reg ? "new-password" : "current-password"} />
+        {reg && <><PwInput name="confirm" placeholder={t("confirm")} autoComplete="new-password" /><small className="muted">{t("hint")}</small></>}
         {reg && <input name="ref" placeholder="Referral code (optional)" autoCapitalize="characters" defaultValue={S.refCode} />}
+        {reg && <select name="channel" aria-label={t("via")}><option value="whatsapp">{t("via")}: WhatsApp</option><option value="sms">{t("via")}: SMS</option></select>}
+        {reg && sent && <><input name="code" inputMode="numeric" maxLength={6} placeholder={t("code")} required autoComplete="one-time-code" /><button type="button" className="btn ghost" onClick={() => setSent(false)}>{t("resend")}</button></>}
         <div className="err">{err}</div>
-        {!reg && <a href="#" className="forgot" onClick={(e) => { e.preventDefault(); A.openModal("otp"); }}>Forgot password?</a>}
-        <button className="btn alt big3d3" disabled={busy}>{reg ? `Start ${TRIAL_DAYS}-day free trial` : "Log in"}</button>
+        {!reg && <a href="#" className="forgot" onClick={(e) => { e.preventDefault(); A.openModal("otp"); }}>{t("forgot")}</a>}
+        <button className="btn alt big3d3" disabled={busy}>{reg ? (sent ? t("start") : t("send")) : t("login")}</button>
       </form>
     </Modal>
   );
 }
+
+function PwInput(props) {
+  const [show, setShow] = useState(false);
+  return <div className="pw"><input {...props} type={show ? "text" : "password"} required /><button type="button" aria-label={show ? "Hide password" : "Show password"} aria-pressed={show} onClick={() => setShow(!show)}>{show ? "🙈" : "👁"}</button></div>;
+}
+const checkPw = (f) => { if (!strongPw(f.password)) throw new Error(PW_HINT); if (f.password !== f.confirm) throw new Error("Passwords do not match"); };
 
 function Otp({ onClose }) {
   const { A } = useApp();
@@ -60,7 +74,7 @@ function Otp({ onClose }) {
     try {
       const f = fd(ev);
       if (!step) { await A.api("/auth/otp/request", { method: "POST", body: { phone: f.phone } }); setStep(1); A.toast("Code sent by SMS"); }
-      else { const d = await A.api("/auth/otp/reset", { method: "POST", body: f }); A.setSession(d); A.toast("Password updated"); }
+      else { checkPw(f); const d = await A.api("/auth/otp/reset", { method: "POST", body: f }); A.setSession(d); A.toast("Password updated"); }
     } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
@@ -68,7 +82,7 @@ function Otp({ onClose }) {
       <Title>Reset password</Title><p className="muted">We'll send a 6-digit code by SMS.</p>
       <form className="f mtop" onSubmit={submit}>
         <input name="phone" type="tel" placeholder="Your phone number" required />
-        {step === 1 && <><input name="code" inputMode="numeric" maxLength={6} placeholder="6-digit code" /><input name="password" type="password" minLength={6} placeholder="New password" /></>}
+        {step === 1 && <><input name="code" inputMode="numeric" maxLength={6} placeholder="6-digit code" /><PwInput name="password" placeholder="New password" /><PwInput name="confirm" placeholder="Confirm new password" /><small className="muted">{PW_HINT}</small></>}
         <div className="err">{err}</div>
         <button className="btn alt big3d3" disabled={busy}>{step ? "Reset password" : "Send code"}</button>
         <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
@@ -119,7 +133,7 @@ function PlanPicker() {
         })}
       </div>
       {onTrial && <p className="trialnote">Subscribing starts your paid pass today and replaces the {daysLeft(S.user)} day{daysLeft(S.user) === 1 ? "" : "s"} left on your free trial.</p>}
-      <p className="muted small">Refer a shop owner: when they subscribe you earn 1 free day ({ngn(100)} off your next pass).</p>
+      <p className="muted small">🎁 Bring 5 business owners who buy a weekly pass or longer and get 1 WEEK FREE. No payment needed.</p>
     </>
   );
 }
@@ -145,7 +159,7 @@ export function Paywall() {
     <Modal onClose={noop} locked label="Subscription required">
       <Title>{subbed ? "Your subscription has expired" : `Your ${TRIAL_DAYS}-day free trial has ended`}</Title>
       {staff ? (
-        <p className="muted">This shop's pass has expired, so saving is switched off. Ask the shop owner to renew it, then log in again.</p>
+        <p className="muted">This business's pass has expired, so saving is switched off. Ask the business owner to renew it, then log in again.</p>
       ) : (
         <>
           <p className="muted">You can still log in, but saving sales, expenses, credit and stock is switched off until you subscribe. Your records are safe and will be waiting for you.</p>
@@ -246,8 +260,10 @@ function Invoice({ onClose, id }) {
 /* ---------- insights ---------- */
 function Insights({ onClose }) {
   const { S, A, list } = useApp();
-  const n = S.range, staff = S.user.role === "staff";
-  const days = Array.from({ length: n }, (_, i) => dstr(n - 1 - i)), by = {}, who = {};
+  const t = useT(), custom = S.range === "custom", from = S.from || dstr(6), to = S.to || today();
+  const span = custom ? Math.min(366, Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1)) || 1 : S.range;
+  const n = span, staff = S.user.role === "staff";
+  const days = Array.from({ length: n }, (_, i) => (custom ? new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10) : dstr(n - 1 - i))), by = {}, who = {};
   days.forEach((d) => (by[d] = { s: 0, e: 0 }));
   list.forEach((x) => {
     const b = by[x.date]; if (!b) return;
@@ -261,8 +277,14 @@ function Insights({ onClose }) {
   const worth = S.stock.reduce((a, i) => a + Math.max(0, i.qty) * (i.cost || 0), 0);
   return (
     <Modal onClose={onClose} wide>
-      <Title>📊 Insights</Title>
-      <div className="two mtop">{[7, 30].map((r) => <button key={r} className={"btn sm " + (n === r ? "alt" : "ghost")} onClick={() => A.set({ range: r })}>Last {r} days</button>)}</div>
+      <Title>📊 {t("insights")}</Title>
+      <select className="mtop" aria-label={t("period")} value={S.range} onChange={(e) => A.set({ range: e.target.value === "custom" ? "custom" : +e.target.value })}>
+        {[[1, "d1"], [3, "d3"], [7, "d7"], [30, "d30"], ["custom", "custom"]].map(([v, k]) => <option key={v} value={v}>{t(k)}</option>)}
+      </select>
+      {custom && <div className="two mtop">
+        <label>{t("from")} <input type="date" value={from} max={to} onChange={(e) => A.set({ from: e.target.value })} /></label>
+        <label>{t("to")} <input type="date" value={to} min={from} max={today()} onChange={(e) => A.set({ to: e.target.value })} /></label>
+      </div>}
       <div className="stats">{[["Sales", sales], ["Expenses", exp], ["Net profit", sales - exp], ["Daily average", sales / n]].map(([l, v]) => <div className="stat" key={l}><span className="lbl">{l}</span><b>{ngn(v)}</b></div>)}</div>
       <h4>Daily sales · best day {best.slice(5)}</h4>
       <div className="bars3d tall">{days.map((d) => <div key={d} className="b3"><i style={{ height: Math.max(4, (by[d].s / max) * 100) + "%" }} /><small>{n === 7 ? d.slice(8) : ""}</small></div>)}</div>
@@ -337,7 +359,7 @@ function Account({ onClose }) {
   };
   useEffect(() => { load(); pushActive().then(setPush); }, []); // eslint-disable-line
   const pay = st.reduce((n, x) => n + (x.salary || 0), 0);
-  const saveProfile = async (ev) => { ev.preventDefault(); try { const d = await A.api("/me/settings", { method: "POST", body: fd(ev) }); S.user = d.user; A.persist(); A.toast("Shop details saved"); } catch (e) { A.toast(e.message); } };
+  const saveProfile = async (ev) => { ev.preventDefault(); try { const d = await A.api("/me/settings", { method: "POST", body: fd(ev) }); S.user = d.user; A.persist(); A.toast("Business details saved"); } catch (e) { A.toast(e.message); } };
   const addStaff = async (ev) => { ev.preventDefault(); const form = ev.target; try { await A.api("/staff", { method: "POST", body: fd(ev) }); form.reset(); A.toast("Staff added"); load(); } catch (e) { A.toast(e.message); } };
   const rmStaff = async (s) => { if (await A.ask("Remove this staff?", [], "Yes, remove")) { try { await A.api("/staff/remove", { method: "POST", body: { id: s.id } }); load(); } catch (e) { A.toast(e.message); } } };
   const toggleRemind = async (ev) => { const on = ev.target.checked; try { const d = await A.api("/me/settings", { method: "POST", body: { remind: on } }); S.user = d.user; A.persist(); A.toast(on ? "Daily reminder on" : "Daily reminder off"); } catch (e) { A.toast(e.message); ev.target.checked = !on; } };
@@ -349,18 +371,19 @@ function Account({ onClose }) {
       <Li><div><b>{u.shop}</b><small>{u.phone} · {own ? "Owner" : "Staff"}</small></div><span className="pill2">{u.active ? daysLeft(u) + " days left" : "Expired"}</span></Li>
       {own ? (
         <>
-          <h4>Shop details (shown on invoices)</h4>
+          <h4>Business details (shown on invoices)</h4>
           <form className="f" onSubmit={saveProfile} key={u.shop + (u.address || "")}>
-            <input name="shop" defaultValue={u.shop} placeholder="Shop name" required /><input name="address" defaultValue={u.address || ""} placeholder="Shop address" />
-            <input name="shopPhone" type="tel" defaultValue={u.shopPhone || ""} placeholder="Shop phone number" /><button className="btn alt">Save shop details</button>
+            <input name="shop" defaultValue={u.shop} placeholder="Business name" required /><input name="address" defaultValue={u.address || ""} placeholder="Business address" />
+            <input name="shopPhone" type="tel" defaultValue={u.shopPhone || ""} placeholder="Business phone number" /><button className="btn alt">Save business details</button>
           </form>
           <h4>Refer &amp; earn</h4>
-          <p className="muted small">Every shop that subscribes with your code earns you <b>1 free day</b> ({ngn(100)} off your next pass). Free days: <b>{u.refCredit || 0}</b></p>
-          <Li><div><b>{u.refCode || "..."}</b><small>{(me && me.ref.count) || 0} friends rewarded</small></div>
+          <div className="refbox">🔥 <b>Bring 5, get 1 week FREE!</b> No payment. It starts when your current subscription ends.<br /><progress max={5} value={u.refProgress || 0} style={{ width: "100%" }} /><br /><b>{u.refProgress || 0} of 5</b> genuine users (verified, on a weekly pass or longer){u.refCredit ? ` · ${u.refCredit} earlier free day(s) saved` : ""}</div>
+          <Li><div><b>{u.refCode || "..."}</b><small>{(me && me.ref.count) || 0} friends subscribed</small></div>
             <div className="acts"><button className="btn sm ghost" onClick={async () => { await navigator.clipboard.writeText(link); A.toast("Link copied"); }}>Copy</button>
-              <button className="btn sm alt" onClick={() => open("https://wa.me/?text=" + encodeURIComponent("Run your shop the easy way with KoboDesk. Use my code " + u.refCode + " to get " + REFEREE_BONUS_DAYS + " extra free days on top of your " + TRIAL_DAYS + "-day trial: " + link), "_blank", "noopener")}>WhatsApp</button></div></Li>
+              <button className="btn sm alt" onClick={() => open("https://wa.me/?text=" + encodeURIComponent("Run your business the easy way with KoboDesk. Use my code " + u.refCode + " to get " + REFEREE_BONUS_DAYS + " extra free days on top of your " + TRIAL_DAYS + "-day trial: " + link), "_blank", "noopener")}>WhatsApp</button></div></Li>
+          <h4>Language</h4><LangSelect />
           <h4>Daily reminder</h4>
-          <label className="li chk"><span>6:30 PM reminder to close my shop</span><input type="checkbox" defaultChecked={!!u.remind} onChange={toggleRemind} /></label>
+          <label className="li chk"><span>6:30 PM reminder to close my business</span><input type="checkbox" defaultChecked={!!u.remind} onChange={toggleRemind} /></label>
           {pushOk() && <label className="li chk"><span>Push notifications on this device</span><input type="checkbox" checked={push} onChange={togglePush} /></label>}
           <h4>Staff · payroll {ngn(pay)}/month</h4>
           {st.length ? st.map((s) => (
