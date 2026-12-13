@@ -16,6 +16,7 @@ export default async (req) => {
     if (m === "POST" && path === "/billing/webhook") return await F.webhook(req);
     const b = m === "POST" ? await body(req) : {};
     if (m === "POST" && path === "/agent/chat") return await webChat(b, req);
+    if (m === "POST" && path === "/auth/register/otp") return await F.registerOtp(b, req);
     if (m === "POST" && path === "/auth/register") return await F.register(b, req);
     if (m === "POST" && path === "/auth/login") return await F.login(b, req, false);
     if (m === "POST" && path === "/admin/login") return await F.login(b, req, true);
