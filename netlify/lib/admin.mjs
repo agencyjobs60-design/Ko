@@ -1,3 +1,4 @@
+import { PW_HINT, strongPw } from "../../src/lib/password.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { DAY, PLANS, HttpError, env, store, json, str, wat, activeUntil, track } from "./core.mjs";
@@ -70,7 +71,7 @@ export async function adminRoute(req, path, m, url, b) {
   }
   if (m === "POST" && path === "/users/password") {
     const u = await getUser();
-    if (String(b.password || "").length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+    if (!strongPw(String(b.password || ""))) throw new HttpError(400, "Password: " + PW_HINT);
     u.hash = await bcrypt.hash(String(b.password), 10); u.fails = 0; u.lockUntil = 0;
     await users.setJSON(u.phone, u); await track("admin_reset_password", me, { phone: u.phone });
     return json({ ok: true });

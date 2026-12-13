@@ -1,29 +1,45 @@
+import { PW_HINT, strongPw } from "../../src/lib/password.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
-import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, startPass, dropTrial, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
+import { DAY, PLANS, TRIAL_DAYS, REFEREE_BONUS_DAYS, REFERRER_REWARD_DAYS, REFERRALS_PER_REWARD, sendWaOtp, MIN_CHARGE_KOBO, applyCredit, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, startPass, dropTrial, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
 
 const U = () => store("users");
 const userToken = (u) => jwt.sign({ sub: u.phone }, env("JWT_SECRET"), { expiresIn: "30d" });
 const CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const refGen = () => "KD" + Array.from(crypto.randomBytes(6), (x) => CH[x % 32]).join("");
-const ownerOnly = (c) => { if (!c.isOwner) throw new HttpError(403, "Only the shop owner can do this."); };
+const ownerOnly = (c) => { if (!c.isOwner) throw new HttpError(403, "Only the business owner can do this."); };
 const needAccess = (c) => {
   if (activeUntil(c.owner) > Date.now()) return;
   const subbed = (c.owner.paidUntil || 0) > 0;
-  throw new HttpError(402, c.isOwner ? (subbed ? "Your subscription has expired. Choose a plan to continue." : "Your free trial has ended. Choose a plan to continue.") : "The shop's pass has expired. Ask the owner to renew.");
+  throw new HttpError(402, c.isOwner ? (subbed ? "Your subscription has expired. Choose a plan to continue." : "Your free trial has ended. Choose a plan to continue.") : "The business's pass has expired. Ask the owner to renew.");
 };
 async function ensureRef(o) {
   if (!o.refCode) { o.refCode = refGen(); await store("refs").setJSON(o.refCode, { phone: o.phone }); await U().setJSON(o.phone, o); }
   return o.refCode;
 }
 
+export async function registerOtp(b, req) {
+  const phone = phoneOf(b.phone), wa = b.channel === "whatsapp";
+  if (wa ? !(env("WHATSAPP_TOKEN") && env("WHATSAPP_PHONE_ID") && env("WHATSAPP_OTP_TEMPLATE")) : !env("TERMII_API_KEY")) throw new HttpError(503, (wa ? "WhatsApp" : "SMS") + " codes are not set up yet. Try the other option.");
+  await rateLimit("otp:" + ipOf(req), 10, 36e5);
+  await rateLimit("otpp:" + phone, 3, 36e5);
+  if (await U().get(phone, { type: "json" })) throw new HttpError(409, "This number already has an account. Please log in.");
+  const code = String(crypto.randomInt(100000, 1000000));
+  await store("otp").setJSON("reg_" + phone, { h: otpHash(phone, code), exp: Date.now() + 6e5, tries: 0 });
+  if (wa) await sendWaOtp(phone, code);
+  else await sendSms(phone, `Your KoboDesk code is ${code}. It expires in 10 minutes. Never share it.`);
+  return json({ ok: true });
+}
 export async function register(b, req) {
   await rateLimit("reg:" + ipOf(req), 10, 36e5);
   const phone = phoneOf(b.phone), shop = str(b.shop, 60), pw = String(b.password || "");
-  if (shop.length < 2) throw new HttpError(400, "Enter your shop name");
-  if (pw.length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (shop.length < 2) throw new HttpError(400, "Enter your business name");
+  if (!strongPw(pw)) throw new HttpError(400, "Password: " + PW_HINT);
   if (await U().get(phone, { type: "json" })) throw new HttpError(409, "This number already has an account. Please log in.");
+  const os = store("otp"), o = await os.get("reg_" + phone, { type: "json" });
+  if (!o || o.exp < Date.now() || o.tries >= 5) throw new HttpError(400, "Code expired or missing. Request a new one.");
+  if (otpHash(phone, String(b.code || "").trim()) !== o.h) { o.tries++; await os.setJSON("reg_" + phone, o); throw new HttpError(400, "Wrong code. Please check and try again."); }
   let bonus = 0, referredBy = "";
   const code = str(b.ref, 12).toUpperCase();
   if (code) {
@@ -33,6 +49,7 @@ export async function register(b, req) {
   }
   const user = { phone, shop, hash: await bcrypt.hash(pw, 10), trialEnds: Date.now() + (TRIAL_DAYS + bonus) * DAY, paidUntil: 0, created: Date.now(), referredBy, refCode: refGen() };
   await U().setJSON(phone, user);
+  await os.delete("reg_" + phone);
   await store("refs").setJSON(user.refCode, { phone });
   await track("signup", phone, { shop, referredBy });
   return json({ token: userToken(user), user: pub(user) }, 201);
@@ -151,7 +168,7 @@ export async function otpRequest(b, req) {
 }
 export async function otpReset(b) {
   const phone = phoneOf(b.phone), code = String(b.code || "").trim(), pw = String(b.password || "");
-  if (pw.length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (!strongPw(pw)) throw new HttpError(400, "Password: " + PW_HINT);
   const os = store("otp"), o = await os.get(phone, { type: "json" }), u = await U().get(phone, { type: "json" });
   if (!o || !u || o.exp < Date.now() || o.tries >= 5) throw new HttpError(400, "Code expired or invalid. Request a new one.");
   const good = crypto.timingSafeEqual(Buffer.from(otpHash(phone, code)), Buffer.from(o.h));
@@ -232,7 +249,7 @@ export async function saveEntries(c, b) {
   const move = (e, sign) => { const i = e && e.itemId && e.qty && sm.get(e.itemId); if (i) { i.qty = Math.round((i.qty + sign * e.qty) * 100) / 100; touched = true; } };
   for (const raw of b.entries) {
     const e = cleanEntry(raw), ex = map.get(e.id);
-    if (!c.isOwner && ex && (e.del || e.amount !== ex.amount || e.type !== ex.type)) throw new HttpError(403, "Only the shop owner can edit or delete entries.");
+    if (!c.isOwner && ex && (e.del || e.amount !== ex.amount || e.type !== ex.type)) throw new HttpError(403, "Only the business owner can edit or delete entries.");
     if (ex) move(ex, 1);
     if (e.del) { map.delete(e.id); continue; }
     const fin = !c.isOwner && ex ? { ...ex, paid: e.paid } : { ...e, by: ex ? ex.by : c.u.name || c.u.phone };
@@ -379,10 +396,16 @@ async function applyPayment(ref) {
   await pays.setJSON(ref, { uid: pend.uid, plan: pend.plan, kobo: pend.kobo, code: pend.code, credit: pend.credit || 0, at: Date.now() });
   startPass(owner, PLANS[pend.plan].days);
   if (pend.credit) owner.refCredit = Math.max(0, (owner.refCredit || 0) - pend.credit); // referral free days spent on this pass
-  if (owner.referredBy && !owner.refPaid) {
+  // Only weekly or longer passes count, so cheap day passes cannot be used to farm free weeks.
+  if (owner.referredBy && !owner.refPaid && PLANS[pend.plan].days >= PLANS.weekly.days) {
     owner.refPaid = true;
     const rr = await U().get(owner.referredBy, { type: "json" });
-    if (rr) { rr.refCredit = (rr.refCredit || 0) + REFERRER_REWARD_DAYS; rr.refCount = (rr.refCount || 0) + 1; await U().setJSON(rr.phone, rr); await track("referral_reward", rr.phone, { from: owner.phone }); }
+    if (rr) {
+      rr.refCount = (rr.refCount || 0) + 1;
+      rr.refProgress = (rr.refProgress || 0) + 1;
+      if (rr.refProgress >= REFERRALS_PER_REWARD) { rr.refProgress = 0; addDays(rr, REFERRER_REWARD_DAYS); await track("referral_reward", rr.phone, { from: owner.phone }); }
+      await U().setJSON(rr.phone, rr);
+    }
   }
   await U().setJSON(owner.phone, owner);
   if (pend.code) { const p = await store("promos").get(pend.code, { type: "json" }); if (p) await markPromo(p, owner); }

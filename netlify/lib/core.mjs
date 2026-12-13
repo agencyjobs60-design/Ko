@@ -5,17 +5,20 @@ import crypto from "node:crypto";
 import webpush from "web-push";
 
 export const DAY = 864e5;
-/* ---- Pricing (kobo). Daily is the base rate; weekly = 7 x daily less 20%, monthly = 30 x daily less 30%. ---- */
+/* ---- Pricing (kobo). Daily is the base rate; longer passes are discounted. ---- */
 export const DAILY_KOBO = 10000; // ₦100
 export const PLANS = {
   daily: { kobo: DAILY_KOBO, days: 1 },
-  weekly: { kobo: 56000, days: 7 }, // ₦560 (was ₦700 at the daily rate)
-  monthly: { kobo: 210000, days: 30 }, // ₦2,100 (was ₦3,000 at the daily rate)
-  yearly: { kobo: 2190000, days: 365 }, // ₦21,900 (was ₦36,500 at the daily rate)
+  weekly: { kobo: 66500, days: 7 }, // 5% off
+  monthly: { kobo: 270000, days: 30 }, // 10% off
+  quarterly: { kobo: 765000, days: 90 }, // 15% off
+  halfyear: { kobo: 1440000, days: 180 }, // 20% off
+  yearly: { kobo: 2555000, days: 365 }, // 30% off
 };
 export const TRIAL_DAYS = 7;
 export const REFEREE_BONUS_DAYS = 7; // extra trial days for someone who signs up with a referral code (set 0 to switch off)
-export const REFERRER_REWARD_DAYS = 1; // free days (₦100 each off the next pass) earned per referred shop that subscribes
+export const REFERRALS_PER_REWARD = 5; // genuine referrals: phone verified by OTP and has paid for a weekly pass or longer
+export const REFERRER_REWARD_DAYS = 7; // free days, queued after the current trial or pass ends
 export const MIN_CHARGE_KOBO = 5000; // Paystack will not charge less than ₦50
 
 /** Spend referral free days against a price. Whole days only; never leaves a card charge below the minimum. */
@@ -79,7 +82,7 @@ const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Str
 export const pub = (u, owner = u) => ({
   phone: u.phone, name: u.name || "", shop: owner.shop, address: owner.address || "", shopPhone: owner.shopPhone || "", role: u.role === "staff" ? "staff" : "owner",
   trialEnds: owner.trialEnds, paidUntil: owner.paidUntil || 0, active: activeUntil(owner) > Date.now(),
-  refCode: u.role === "staff" ? "" : owner.refCode || "", refCredit: u.role === "staff" ? 0 : owner.refCredit || 0, remind: !!owner.remind,
+  refProgress: u.role === "staff" ? 0 : owner.refProgress || 0, refCode: u.role === "staff" ? "" : owner.refCode || "", refCredit: u.role === "staff" ? 0 : owner.refCredit || 0, remind: !!owner.remind,
   bio: (u.bio || []).length,
 });
 
@@ -153,6 +156,15 @@ export async function rateLimit(key, max, ms) {
   await s.setJSON(k, r);
 }
 
+export async function sendWaOtp(to, code) {
+  const r = await fetch(`https://graph.facebook.com/v20.0/${env("WHATSAPP_PHONE_ID")}/messages`, {
+    method: "POST", headers: { authorization: "Bearer " + env("WHATSAPP_TOKEN"), "content-type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template", template: { name: env("WHATSAPP_OTP_TEMPLATE"), language: { code: env("WHATSAPP_OTP_LANG") || "en" }, components: [
+      { type: "body", parameters: [{ type: "text", text: code }] },
+      { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] }] } }),
+  });
+  if (!r.ok) throw new HttpError(502, "Could not send the WhatsApp code. Try SMS.");
+}
 export async function sendSms(to, text) {
   const r = await fetch("https://api.ng.termii.com/api/sms/send", {
     method: "POST", headers: { "content-type": "application/json" },
