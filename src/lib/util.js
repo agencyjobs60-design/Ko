@@ -54,10 +54,12 @@ export const waNumber = (p) => {
 export const DAILY = 100; // ₦ per day
 export const TRIAL_DAYS = 7;
 export const PLAN_LIST = [
-  { id: "daily", name: "Daily pass", price: 100, days: 1, note: "1 day of full access" },
-  { id: "weekly", name: "Weekly pass", price: 560, days: 7, note: "7 days · 20% off, was ₦700", save: "SAVE ₦140" },
-  { id: "monthly", name: "Monthly pass", price: 2100, days: 30, note: "30 days · 30% off, was ₦3,000", save: "SAVE ₦900" },
-  { id: "yearly", name: "Yearly pass", price: 21900, days: 365, note: "365 days · 40% off, was ₦36,500", save: "SAVE ₦14,600 · BEST VALUE" },
+  { id: "daily", name: "1 Day", price: 100, days: 1, note: "1 day of full access" },
+  { id: "weekly", name: "1 Week", price: 665, days: 7, note: "7 days · 5% off", save: "SAVE ₦35" },
+  { id: "monthly", name: "1 Month", price: 2700, days: 30, note: "30 days · 10% off", save: "SAVE ₦300" },
+  { id: "quarterly", name: "3 Months", price: 7650, days: 90, note: "90 days · 15% off", save: "SAVE ₦1,350" },
+  { id: "halfyear", name: "6 Months", price: 14400, days: 180, note: "180 days · 20% off", save: "SAVE ₦3,600" },
+  { id: "yearly", name: "1 Year", price: 25550, days: 365, note: "365 days · 30% off", save: "SAVE ₦10,950 · BEST VALUE" },
 ];
 
 /** What a pass costs after spending referral free days (1 day = ₦100). Mirrors applyCredit() on the server. */

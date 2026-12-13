@@ -113,7 +113,7 @@ export function invoiceCanvas(S, e) {
   T(e.phone || "No phone number given", 52, 184 + Math.min(who.length, 2) * 17 + 9, { size: 11, color: C.mute });
 
   box(304, "INVOICE DETAILS");
-  [["Invoice no", no], ["Date", niceDate(e.date)], ["Payment", method], ["Served by", (e.by || "Shop owner").slice(0, 22)]].forEach(([a, b], i) => {
+  [["Invoice no", no], ["Date", niceDate(e.date)], ["Payment", method], ["Served by", (e.by || "Business owner").slice(0, 22)]].forEach(([a, b], i) => {
     T(a, 320, 178 + i * 15, { size: 10, color: C.mute });
     T(b, 543, 178 + i * 15, { size: 10, bold: true, align: "right" });
   });
