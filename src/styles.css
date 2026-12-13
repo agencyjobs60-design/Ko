@@ -246,3 +246,8 @@ h4{margin:24px 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.07
 .kdchat .send{width:42px;height:42px;border-radius:50%;background:var(--g7);color:#fff;font-size:16px;flex:none}.kdchat .send:disabled{opacity:.4}
 .kdchat .cwa{display:block;text-align:center;padding:9px;font-size:12.5px;font-weight:700;color:var(--g7);text-decoration:none;background:#f8fafc;border-top:1px solid var(--bd);flex:none}
 @media(prefers-reduced-motion:reduce){.kdchat,.chatfab .ping,.kdchat .ping,.kdchat .typing i{animation:none}}
+
+.price { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) !important; }
+.pw { position: relative; display: flex; }
+.pw input { flex: 1; min-width: 0; padding-right: 48px !important; }
+.pw button { position: absolute; right: 4px; top: 0; bottom: 0; width: 40px; background: none; border: 0; cursor: pointer; font-size: 18px; }

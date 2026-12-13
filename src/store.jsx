@@ -15,7 +15,7 @@ const initial = () => ({
   queue: ls("kd_queue", []),
   stock: ls("kd_stock", []),
   staffList: [],
-  range: 7,
+  range: 7, lang: localStorage.getItem("kd_lang") || "en",
   promo: "",
   syncing: false,
   online: navigator.onLine,
@@ -147,7 +147,7 @@ function makeActions(S, force) {
 
   A.openBill = () => {
     if (S.user && !isActive(S.user)) return; // the paywall is already showing
-    if ((S.user || {}).role === "staff") return toast("Ask the shop owner to renew the pass");
+    if ((S.user || {}).role === "staff") return toast("Ask the business owner to renew the pass");
     A.openModal("bill");
   };
 
