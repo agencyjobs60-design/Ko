@@ -9,6 +9,10 @@
 - `netlify/` backend functions, unchanged
 - `legacy/index.legacy.html` the original single-file page, kept for reference
 
+## Signup codes
+
+SMS needs `TERMII_API_KEY`. WhatsApp needs `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` and `WHATSAPP_OTP_TEMPLATE` (an approved Meta authentication template; optional `WHATSAPP_OTP_LANG`). Signup is blocked if neither is set.
+
 ## Subscriptions, fingerprint login and the WhatsApp agent
 
 - **Trial → subscription:** paying (or renewing) starts the pass from that moment and removes any leftover trial days (`startPass` / `dropTrial` in `netlify/lib/core.mjs`).
