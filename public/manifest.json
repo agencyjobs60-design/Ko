@@ -2,7 +2,7 @@
   "id": "/",
   "name": "KoboDesk",
   "short_name": "KoboDesk",
-  "description": "Close your shop's daily sales, expenses and debtors in 60 seconds. Works offline, with one-tap WhatsApp debtor reminders. Just ₦100/day.",
+  "description": "Close your business's daily sales, expenses and debtors in 60 seconds. Works offline, with one-tap WhatsApp debtor reminders. Just ₦100/day.",
   "lang": "en-NG",
   "dir": "ltr",
   "start_url": "/?source=pwa",
@@ -32,7 +32,7 @@
     { "src": "/screenshots/mobile-1.png", "sizes": "540x960", "type": "image/png", "form_factor": "narrow", "label": "Close your day: net profit, cash and transfers at a glance" },
     { "src": "/screenshots/mobile-2.png", "sizes": "540x960", "type": "image/png", "form_factor": "narrow", "label": "Track every debtor and remind them on WhatsApp" },
     { "src": "/screenshots/mobile-3.png", "sizes": "540x960", "type": "image/png", "form_factor": "narrow", "label": "Landing page: record sales even without data" },
-    { "src": "/screenshots/desktop-1.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "KoboDesk on desktop: your shop dashboard" },
+    { "src": "/screenshots/desktop-1.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "KoboDesk on desktop: your business dashboard" },
     { "src": "/screenshots/desktop-2.png", "sizes": "1280x720", "type": "image/png", "form_factor": "wide", "label": "KoboDesk home page" }
   ],
   "shortcuts": [
